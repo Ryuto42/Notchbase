@@ -7,6 +7,7 @@ struct ActivityStripView: View {
     var body: some View {
         Group {
             switch model.activity {
+            case .attention: attention
             case .agents: agents
             case .clock: clock
             case .media: media
@@ -36,6 +37,23 @@ struct ActivityStripView: View {
                     .frame(maxWidth: .infinity, alignment: .trailing)
                     .padding(.trailing, 9)
                     .help(completion.title)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var attention: some View {
+        if let alert = model.agents.currentAttention {
+            if alignment == .leading {
+                BrandGlyph(tool: alert.tool, size: 17)
+                    .foregroundStyle(Theme.warm)
+                    .padding(.leading, 8)
+                    .help(alert.title)
+            } else {
+                AttentionBadge(kind: alert.kind)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .padding(.trailing, 9)
+                    .help(alert.title)
             }
         }
     }
@@ -88,6 +106,18 @@ struct ActivityStripView: View {
                     .help("\(playing.title) — \(playing.artist)")
             }
         }
+    }
+}
+
+struct AttentionBadge: View {
+    var kind: AgentMonitor.Attention.Kind
+    var size: CGFloat = 13
+
+    var body: some View {
+        Image(systemName: kind == .question ? "questionmark.bubble.fill" : "hand.raised.fill")
+            .font(.system(size: size, weight: .semibold))
+            .foregroundStyle(Theme.warm)
+            .symbolEffect(.pulse, options: .repeating)
     }
 }
 

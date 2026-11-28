@@ -74,6 +74,25 @@ final class NotchController {
         ) { _ in
             MainActor.assumeIsolated { self.rebuild() }
         }
+
+        NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.activeSpaceDidChangeNotification,
+            object: nil,
+            queue: .main
+        ) { _ in
+            MainActor.assumeIsolated { self.handleSpaceChange() }
+        }
+    }
+
+    private func handleSpaceChange() {
+        guard let panel else { return }
+        if model.isVisible {
+            panel.orderFrontRegardless()
+            panel.contentView?.needsDisplay = true
+        }
+        lastPointer = NSEvent.mouseLocation
+        updateMouseTransparency()
+        startPolling()
     }
 
     func stop() {
@@ -103,6 +122,10 @@ final class NotchController {
     }
 
     private func openProject(_ session: AgentSession) {
+        if let alert = model.agents.attention(for: session.id) {
+            focus(alert)
+            return
+        }
         // The directory ends up in a shell command and an AppleScript string; control characters could break out of either.
         guard let directory = session.directory,
               !directory.unicodeScalars.contains(where: { $0.value < 0x20 || $0.value == 0x7F }) else { return }
@@ -133,6 +156,24 @@ final class NotchController {
             NSApp.activate()
             TerminalSession.shared.send(command + "\n")
         }
+    }
+
+    private func focus(_ alert: AgentMonitor.Attention) {
+        if alert.host == Bundle.main.bundleIdentifier {
+            model.agents.acknowledge(id: alert.id)
+            apply(.expanded, tab: .terminal)
+            panel?.keyEligible = true
+            panel?.makeKeyAndOrderFront(nil)
+            NSApp.activate()
+            return
+        }
+        guard let host = alert.host,
+              let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: host) else {
+            model.agents.acknowledge(id: alert.id)
+            return
+        }
+        collapse()
+        NSWorkspace.shared.openApplication(at: app, configuration: NSWorkspace.OpenConfiguration())
     }
 
     private func shellQuoted(_ path: String) -> String {

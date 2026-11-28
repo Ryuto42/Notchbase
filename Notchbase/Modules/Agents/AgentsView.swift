@@ -14,7 +14,8 @@ struct AgentsView: View {
                 ScrollView(showsIndicators: false) {
                     LazyVStack(spacing: 3) {
                         ForEach(monitor.sessions) { session in
-                            AgentRow(session: session, open: { openProject(session) })
+                            AgentRow(session: session, attention: monitor.attention(for: session.id)?.kind,
+                                     open: { openProject(session) })
                         }
                     }
                     .padding(.horizontal, 10)
@@ -28,6 +29,7 @@ struct AgentsView: View {
 
 private struct AgentRow: View {
     var session: AgentSession
+    var attention: AgentMonitor.Attention.Kind?
     var open: () -> Void
 
     @State private var hovering = false
@@ -39,7 +41,7 @@ private struct AgentRow: View {
     var body: some View {
         Button(action: open) {
             HStack(spacing: 9) {
-                StatusDot(status: session.status)
+                StatusDot(status: session.status, alerting: attention != nil)
 
                 BrandGlyph(tool: session.tool, size: 13)
                     .foregroundStyle(session.tool == .claude ? Theme.warm : Theme.primaryText)
@@ -60,7 +62,9 @@ private struct AgentRow: View {
 
                 Spacer(minLength: 6)
 
-                if hovering, session.directory != nil {
+                if let attention {
+                    AttentionBadge(kind: attention, size: 10.5)
+                } else if hovering, session.directory != nil {
                     Image(systemName: "arrow.up.forward.app")
                         .font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(Theme.secondaryText)
@@ -83,7 +87,7 @@ private struct AgentRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .disabled(session.directory == nil)
+        .disabled(session.directory == nil && attention == nil)
         .onHover { hovering = $0 }
         .animation(Motion.quick, value: hovering)
         .help(session.directory ?? session.title)
@@ -100,11 +104,13 @@ private struct AgentRow: View {
 
 struct StatusDot: View {
     var status: AgentSession.Status
+    var alerting = false
 
     @State private var pulsing = false
 
     private var color: Color {
-        switch status {
+        if alerting { return Theme.warm }
+        return switch status {
         case .working: Color(red: 0.36, green: 0.86, blue: 0.52)
         case .waiting: Theme.warm.opacity(0.7)
         case .finished: Theme.tertiaryText

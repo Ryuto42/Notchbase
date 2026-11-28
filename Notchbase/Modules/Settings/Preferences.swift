@@ -170,6 +170,7 @@ final class Preferences {
     var artworkAccent: Bool = true { didSet { store(artworkAccent, Key.artworkAccent) } }
 
     var agentHistoryDays: Int = 3 { didSet { store(agentHistoryDays, Key.agentDays) } }
+    var attentionAlerts: Bool = true { didSet { store(attentionAlerts, Key.attentionAlerts) } }
 
     // MARK: - Lifecycle
 
@@ -202,6 +203,7 @@ final class Preferences {
         Key.artworkAccent: true,
         Key.shell: ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh",
         Key.agentDays: 3,
+        Key.attentionAlerts: true,
         Key.sessionTarget: SessionTarget.toolApp.rawValue,
     ]
 
@@ -241,6 +243,7 @@ final class Preferences {
         artworkAccent = defaults.bool(forKey: Key.artworkAccent)
         terminalShell = defaults.string(forKey: Key.shell) ?? "/bin/zsh"
         agentHistoryDays = defaults.integer(forKey: Key.agentDays)
+        attentionAlerts = defaults.bool(forKey: Key.attentionAlerts)
         sessionTarget = SessionTarget(rawValue: defaults.string(forKey: Key.sessionTarget) ?? "") ?? .toolApp
     }
 
@@ -282,6 +285,7 @@ final class Preferences {
         static let artworkAccent = "artworkAccent"
         static let shell = "terminalShell"
         static let agentDays = "agentHistoryDays"
+        static let attentionAlerts = "attentionAlerts"
         static let sessionTarget = "sessionTarget"
     }
 }

@@ -51,11 +51,12 @@ final class NotchViewModel {
     // MARK: - Activity
 
     enum Activity: Equatable, Hashable {
-        case agents, clock, media
+        case attention, agents, clock, media
     }
 
     var activity: Activity? {
         guard Preferences.shared.showActivityStrip else { return nil }
+        if agents.currentAttention != nil { return .attention }
         let announced = agents.announcement != nil
         let playing = media.current?.isPlaying == true
         let timing = clock.timerActive || clock.stopwatchActive || clock.alerting

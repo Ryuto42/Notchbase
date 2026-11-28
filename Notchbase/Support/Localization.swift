@@ -157,6 +157,11 @@ enum L {
         "How long a finished agent keeps the strip before it hands back to whatever else is showing.":
             "エージェント完了の表示を保つ時間です。経過後は他の表示に戻ります。",
         "Agent completions": "エージェントの完了",
+        "Alert when Claude needs approval or an answer": "承諾や回答が必要なときに知らせる",
+        "Claude Code hook": "Claude Code のフック",
+        "Installed": "追加済み",
+        "Install": "追加",
+        "The alert stays in the notch until you open the app the session runs in. Questions are read from the transcript; permission prompts need a hook in ~/.claude/settings.json (a backup is saved next to it).": "セッションを動かしているアプリを開くまで、ノッチに表示し続けます。質問はトランスクリプトから検知します。承諾の検知には ~/.claude/settings.json へのフック追加が必要です（同じ場所にバックアップを保存します）。",
         "Now playing": "再生中の曲",
         "Tabs": "タブ",
         "Drag to reorder. Unticked tabs are hidden from the switcher.":

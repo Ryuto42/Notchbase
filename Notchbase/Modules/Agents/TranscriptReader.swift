@@ -6,7 +6,15 @@ final class TranscriptReader {
     private(set) var turnOpen = false
     private(set) var interrupted = false
     private(set) var directory: String?
+    private(set) var entrypoint: String?
+    private(set) var pendingTools: [String: String] = [:]
     private var backgroundTasks: Set<String> = []
+
+    static let questionTools: Set<String> = ["AskUserQuestion", "ExitPlanMode"]
+
+    var pendingQuestions: Set<String> {
+        Set(pendingTools.filter { Self.questionTools.contains($0.value) }.keys)
+    }
 
     var hasBackgroundTasks: Bool { !backgroundTasks.isEmpty }
 
@@ -32,6 +40,7 @@ final class TranscriptReader {
         if size < lastSize {
             offset = 0
             tokens = 0
+            pendingTools = [:]
         }
         lastSize = size
         guard size > offset else { return }
@@ -65,6 +74,9 @@ final class TranscriptReader {
         if directory == nil, let cwd = object["cwd"] as? String, !cwd.isEmpty {
             directory = cwd
         }
+        if entrypoint == nil, let value = object["entrypoint"] as? String {
+            entrypoint = value
+        }
         let message = object["message"] as? [String: Any]
         let queued = [object["content"] as? String,
                       (object["attachment"] as? [String: Any])?["prompt"] as? String].compactMap { $0 }
@@ -76,6 +88,9 @@ final class TranscriptReader {
             consumeClaudeUser(object, message: message)
         case "assistant":
             interrupted = false
+            for block in message?["content"] as? [[String: Any]] ?? [] where block["type"] as? String == "tool_use" {
+                if let id = block["id"] as? String { pendingTools[id] = block["name"] as? String ?? "" }
+            }
             if let reason = message?["stop_reason"] as? String {
                 turnOpen = !Self.endReasons.contains(reason)
             } else {
@@ -107,6 +122,9 @@ final class TranscriptReader {
                 ?? "")
         }
 
+        for result in results {
+            if let id = result.id { pendingTools[id] = nil }
+        }
         for body in [text] + results.map(\.text) {
             for id in Self.notifiedToolUses(in: body) { backgroundTasks.remove(id) }
         }
@@ -116,6 +134,7 @@ final class TranscriptReader {
         if text.hasPrefix("[Request interrupted by user") {
             interrupted = true
             turnOpen = false
+            pendingTools = [:]
             return
         }
         for result in results {

@@ -219,6 +219,10 @@ private struct ModuleSettings: View {
                 Stepper(L.count("Show the last %@ days", prefs.agentHistoryDays),
                         value: $prefs.agentHistoryDays, in: 1...14)
                 Hint(L.t("Sessions are read from Claude Code and Codex transcripts on disk. Clicking one resumes it in the terminal."))
+                Toggle(L.t("Alert when Claude needs approval or an answer"), isOn: $prefs.attentionAlerts)
+                AttentionHookRow()
+                    .disabled(!prefs.attentionAlerts)
+                Hint(L.t("The alert stays in the notch until you open the app the session runs in. Questions are read from the transcript; permission prompts need a hook in ~/.claude/settings.json (a backup is saved next to it)."))
             }
 
             Section(L.t("Terminal")) {
@@ -227,6 +231,29 @@ private struct ModuleSettings: View {
             }
         }
         .formStyle(.grouped)
+    }
+}
+
+private struct AttentionHookRow: View {
+    @State private var hook = AttentionHook.shared
+
+    var body: some View {
+        LabeledContent(L.t("Claude Code hook")) {
+            HStack {
+                if hook.isInstalled {
+                    Label(L.t("Installed"), systemImage: "checkmark.circle.fill")
+                        .foregroundStyle(.green)
+                    Spacer()
+                    Button(L.t("Remove")) { hook.uninstall() }
+                } else {
+                    if let error = hook.lastError {
+                        Text(error).foregroundStyle(.orange).lineLimit(2)
+                    }
+                    Spacer()
+                    Button(L.t("Install")) { hook.install() }
+                }
+            }
+        }
     }
 }
 

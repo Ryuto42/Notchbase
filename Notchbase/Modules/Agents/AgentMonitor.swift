@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import Observation
 
 @Observable
@@ -9,7 +9,23 @@ final class AgentMonitor {
         var at: Date
     }
 
+    struct Attention: Identifiable, Equatable {
+        enum Kind { case permission, question }
+        let id: String
+        var kind: Kind
+        var tool: AgentSession.Tool
+        var title: String
+        var host: String?
+        var toolUses: Set<String>
+        var at: Date
+    }
+
     private(set) var sessions: [AgentSession] = []
+    private(set) var attention: [Attention] = []
+
+    var currentAttention: Attention? { attention.last }
+
+    func attention(for id: String) -> Attention? { attention.first { $0.id == id } }
 
     func applyDemo(_ demo: [AgentSession]) { sessions = demo }
     private(set) var announcement: Completion?
@@ -21,6 +37,8 @@ final class AgentMonitor {
     @ObservationIgnored private var codexTitles: [String: String] = [:]
     @ObservationIgnored private var timer: Timer?
     @ObservationIgnored private var stream: FSEventStreamRef?
+    @ObservationIgnored private var acknowledged: Set<String> = []
+    @ObservationIgnored private var activationObserver: NSObjectProtocol?
 
     private let claudeRoot = URL(fileURLWithPath: NSHomeDirectory())
         .appendingPathComponent(".claude/projects")
@@ -41,11 +59,20 @@ final class AgentMonitor {
         timer.tolerance = 5
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
+        activationObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
+        ) { note in
+            let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            guard let bundleID = app?.bundleIdentifier else { return }
+            MainActor.assumeIsolated { self.acknowledge(host: bundleID) }
+        }
     }
 
     func stop() {
         timer?.invalidate()
         timer = nil
+        if let activationObserver { NSWorkspace.shared.notificationCenter.removeObserver(activationObserver) }
+        activationObserver = nil
         guard let stream else { return }
         FSEventStreamStop(stream)
         FSEventStreamInvalidate(stream)
@@ -56,7 +83,7 @@ final class AgentMonitor {
     private func watch() {
         var context = FSEventStreamContext(version: 0, info: Unmanaged.passUnretained(self).toOpaque(),
                                            retain: nil, release: nil, copyDescription: nil)
-        let paths = [claudeRoot.path, codexRoot.path] as CFArray
+        let paths = [claudeRoot.path, codexRoot.path, AttentionHook.inbox.path] as CFArray
         guard let stream = FSEventStreamCreate(nil, { _, info, _, _, _, _ in
             guard let info else { return }
             MainActor.assumeIsolated {
@@ -120,6 +147,122 @@ final class AgentMonitor {
         if sorted != sessions { sessions = sorted }
         noteCompletions(in: sessions)
         readers = readers.filter { live.contains($0.key.path) }
+        updateAttention()
+    }
+
+    // MARK: - Attention
+
+    func acknowledge(host bundleID: String) {
+        acknowledge { $0.host == bundleID }
+    }
+
+    func acknowledge(id: String) {
+        acknowledge { $0.id == id }
+    }
+
+    private func acknowledge(where match: (Attention) -> Bool) {
+        let matched = attention.filter(match)
+        guard !matched.isEmpty else { return }
+        for alert in matched { acknowledged.formUnion(alert.toolUses) }
+        attention.removeAll(where: match)
+    }
+
+    private struct HookEvent {
+        var path: String
+        var kind: Attention.Kind
+        var host: String?
+    }
+
+    private func updateAttention() {
+        let events = drainInbox()
+        guard Preferences.shared.attentionAlerts else {
+            if !attention.isEmpty { attention = [] }
+            return
+        }
+        var list = attention
+        let frontmost = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+
+        for event in events {
+            let reader = reader(for: event.path)
+            let host = event.host ?? (reader?.entrypoint == "claude-desktop" ? AgentSession.Tool.claude.appBundleID : nil)
+            let toolUses = Set(reader.map { Array($0.pendingTools.keys) } ?? [])
+            if host != nil, host == frontmost {
+                acknowledged.formUnion(toolUses)
+                continue
+            }
+            add(Attention(id: event.path, kind: event.kind, tool: .claude,
+                          title: sessions.first { $0.id == event.path }?.title ?? "Claude",
+                          host: host, toolUses: toolUses, at: Date()), into: &list)
+        }
+
+        for (url, reader) in readers where reader.tool == .claude && !Self.isSubagent(url) {
+            let questions = reader.pendingQuestions.subtracting(acknowledged)
+            guard !questions.isEmpty,
+                  let session = sessions.first(where: { $0.id == url.path }), session.status != .finished
+            else { continue }
+            let host = reader.entrypoint == "claude-desktop" ? AgentSession.Tool.claude.appBundleID : nil
+            if host != nil, host == frontmost {
+                acknowledged.formUnion(questions)
+                continue
+            }
+            add(Attention(id: url.path, kind: .question, tool: .claude, title: session.title,
+                          host: host, toolUses: questions, at: Date()), into: &list)
+        }
+
+        list = list.compactMap { alert in
+            guard let reader = reader(for: alert.id) else { return nil }
+            var alert = alert
+            let pending = Set(reader.pendingTools.keys)
+            if alert.toolUses.isEmpty {
+                alert.toolUses = pending
+                return alert
+            }
+            return alert.toolUses.isDisjoint(with: pending) ? nil : alert
+        }
+        if list != attention { attention = list }
+    }
+
+    private func add(_ alert: Attention, into list: inout [Attention]) {
+        if let index = list.firstIndex(where: { $0.id == alert.id }) {
+            list[index].toolUses.formUnion(alert.toolUses)
+            if alert.kind == .permission { list[index].kind = .permission }
+            list[index].host = list[index].host ?? alert.host
+        } else {
+            list.append(alert)
+            Debug.log("attention: \(alert.kind) \(alert.title)")
+        }
+    }
+
+    private func reader(for path: String) -> TranscriptReader? {
+        readers.first { $0.key.path == path }?.value
+    }
+
+    private func drainInbox() -> [HookEvent] {
+        let manager = FileManager.default
+        guard let files = try? manager.contentsOfDirectory(
+            at: AttentionHook.inbox, includingPropertiesForKeys: [.contentModificationDateKey],
+            options: [.skipsHiddenFiles]) else { return [] }
+        var events: [HookEvent] = []
+        for url in files.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) where url.pathExtension == "json" {
+            defer { try? manager.removeItem(at: url) }
+            guard let modified = modificationDate(of: url), Date().timeIntervalSince(modified) < 900,
+                  let text = try? String(contentsOf: url, encoding: .utf8),
+                  let newline = text.firstIndex(of: "\n") else { continue }
+            let host = text[..<newline].trimmingCharacters(in: .whitespaces)
+            guard let object = try? JSONSerialization.jsonObject(with: Data(text[text.index(after: newline)...].utf8))
+                    as? [String: Any],
+                  let path = object["transcript_path"] as? String else { continue }
+            let kind: Attention.Kind
+            switch (object["hook_event_name"] as? String, object["notification_type"] as? String) {
+            case ("PermissionRequest", _):
+                kind = (object["tool_name"] as? String) == "AskUserQuestion" ? .question : .permission
+            case ("Notification", "permission_prompt"): kind = .permission
+            case ("Notification", "elicitation_dialog"): kind = .question
+            default: continue
+            }
+            events.append(HookEvent(path: path, kind: kind, host: host.isEmpty ? nil : host))
+        }
+        return events
     }
 
     private static func isSubagent(_ url: URL) -> Bool {
