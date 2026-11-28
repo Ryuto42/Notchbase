@@ -45,3 +45,4 @@ Config/Local.xcconfig
 .idea/
 *.swp
 *~
+.vscode/
