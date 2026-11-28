@@ -1,26 +1,34 @@
-<h1 align="center">Notchbase</h1>
-
-<p align="center">
-  The MacBook notch, turned into a working surface.<br>
-  Hover it and a panel comes out. Move away and it goes back in.
-</p>
+# Notchbase
 
 <p align="center">
   <img src="docs/media.jpg" width="820" alt="Notchbase open on the Media tab, showing artwork, transport controls, synced lyrics and the upcoming queue">
 </p>
 
-<p align="center">
-  <a href="#install">Install</a> ·
-  <a href="#tabs">Tabs</a> ·
-  <a href="#settings">Settings</a> ·
-  <a href="#permissions">Permissions</a>
-</p>
+Notchbase turns the MacBook notch into a working surface for macOS. Hover it and a panel comes out; move away and it goes back in.
 
-There is no window to manage and no Dock icon. Notchbase sits in the menu bar, opens on
-hover, and closes the moment the pointer leaves. When it is closed, a strip narrower than
-the notch itself shows the album art of what is playing, or a checkmark when a coding agent
-finishes a turn — and when there is nothing to say, it draws nothing at all and you see the
-bare hardware notch.
+It puts music with synced lyrics, your Claude Code and Codex sessions, the calendar, a file tray, a clipboard history and a terminal one hover away, with no window to manage and no Dock icon.
+
+<table>
+  <tr>
+    <td><img src="docs/agents.jpg" alt="Agents tab listing Claude Code and Codex sessions with live status"></td>
+    <td><img src="docs/calendar.jpg" alt="Calendar tab with a month grid next to the week ahead"></td>
+    <td><img src="docs/tray.jpg" alt="Tray tab where files dropped toward the notch are stashed"></td>
+  </tr>
+</table>
+
+## Features
+
+- Media tab for Apple Music and Spotify with artwork, a scrubber, the queue and lyrics that follow the playhead
+- Agents tab lists every Claude Code and Codex session with live status and token counts
+- Calendar tab shows a month and the week ahead, and lets you edit events in place
+- Tray stashes files dragged toward the notch, with an AirDrop zone to send them on
+- Clipboard history with search and pinning, plus a real shell that keeps running when the panel closes
+
+Notchbase sits in the menu bar and closes the moment the pointer leaves. When it is closed, a strip narrower than the notch itself shows the album art of what is playing, or a checkmark when a coding agent finishes a turn.
+
+When there is nothing to say, it draws nothing at all and you see the bare hardware notch. Anything a password manager marks concealed is never recorded in the clipboard history, and nothing leaves the machine except lyric lookups.
+
+> [Install](#install) · [Tabs](#tabs) · [Settings](#settings) · [Permissions](#permissions)
 
 <p align="center">
   <img src="docs/activity.jpg" width="820" alt="The closed activity strip hugging the notch, showing album art on one side and playback bars on the other">
